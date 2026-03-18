@@ -27,7 +27,12 @@
         @click="openLightbox(photo)"
       >
         <div class="photo-placeholder">
-          <span class="photo-emoji">{{ photo.emoji || '👶' }}</span>
+          <template v-if="photo.filename && photo.filename.startsWith('/uploads/')">
+            <img :src="photo.filename" :alt="photo.caption" class="photo-image">
+          </template>
+          <template v-else>
+            <span class="photo-emoji">{{ photo.filename || photo.emoji || '👶' }}</span>
+          </template>
         </div>
         <div class="photo-overlay">
           <span class="photo-date">{{ photo.date }}</span>
@@ -41,7 +46,12 @@
       <div class="lightbox-content" @click.stop>
         <button class="lightbox-close" @click="closeLightbox">✕</button>
         <div class="lightbox-image">
-          <span class="lightbox-emoji">{{ lightboxPhoto.emoji || '👶' }}</span>
+          <template v-if="lightboxPhoto.filename && lightboxPhoto.filename.startsWith('/uploads/')">
+            <img :src="lightboxPhoto.filename" :alt="lightboxPhoto.caption" class="lightbox-img">
+          </template>
+          <template v-else>
+            <span class="lightbox-emoji">{{ lightboxPhoto.filename || lightboxPhoto.emoji || '👶' }}</span>
+          </template>
         </div>
         <div class="lightbox-info">
           <h3>{{ lightboxPhoto.caption }}</h3>
@@ -56,15 +66,102 @@
       <span class="empty-icon">📷</span>
       <p>这个分类还没有照片哦~</p>
     </div>
+
+    <!-- 添加照片按钮 -->
+    <button class="fab-btn" @click="showAddModal = true">
+      <span>+ 添加照片</span>
+    </button>
+
+    <!-- 添加照片弹窗 -->
+    <div v-if="showAddModal" class="modal-overlay" @click="showAddModal = false">
+      <div class="modal" @click.stop>
+        <div class="modal-header">
+          <h3>📸 添加新照片</h3>
+          <button class="modal-close" @click="showAddModal = false">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <!-- 文件上传 -->
+          <div class="form-group">
+            <label>选择照片</label>
+            <div class="file-upload" @click="$refs.fileInput.click()">
+              <input 
+                ref="fileInput"
+                type="file" 
+                accept="image/*" 
+                @change="handleFileChange"
+                style="display: none"
+              >
+              <div v-if="!previewUrl" class="upload-placeholder">
+                <span class="upload-icon">📁</span>
+                <p>点击选择照片</p>
+                <small>支持 JPG、PNG、GIF 格式，最大 10MB</small>
+              </div>
+              <div v-else class="preview-container">
+                <img :src="previewUrl" alt="预览" class="preview-image">
+                <button class="remove-file" @click.stop="removeFile">✕</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 或使用表情符号 -->
+          <div class="form-group">
+            <label>或使用表情符号</label>
+            <input 
+              v-model="newPhoto.emoji" 
+              placeholder="例如：👶 😊 🎂"
+              maxlength="2"
+              :disabled="selectedFile"
+            >
+            <small v-if="selectedFile" class="hint">已选择文件，表情符号不可用</small>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>日期</label>
+              <input type="date" v-model="newPhoto.date">
+            </div>
+            <div class="form-group">
+              <label>分类</label>
+              <select v-model="newPhoto.category">
+                <option v-for="cat in categories.filter(c => c.id !== 'all')" :key="cat.id" :value="cat.id">
+                  {{ cat.icon }} {{ cat.name }}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>标题</label>
+            <input v-model="newPhoto.caption" placeholder="给照片起个标题...">
+          </div>
+
+          <div class="form-group">
+            <label>描述</label>
+            <textarea v-model="newPhoto.description" rows="3" placeholder="描述一下这张照片的故事..."></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn-secondary" @click="showAddModal = false">取消</button>
+          <button class="btn-primary" @click="addPhoto" :disabled="isUploading">
+            <span v-if="isUploading">上传中...</span>
+            <span v-else>添加照片</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { api } from '../services/api.js'
 
 const activeCategory = ref('all')
 const lightboxPhoto = ref(null)
-
+const showAddModal = ref(false)
+const photos = ref([])
 const categories = ref([
   { id: 'all', name: '全部', icon: '📁' },
   { id: 'newborn', name: '新生儿', icon: '👶' },
@@ -73,72 +170,35 @@ const categories = ref([
   { id: 'travel', name: '出游', icon: '🚗' }
 ])
 
-const photos = ref([
-  {
-    id: 1,
-    emoji: '👶',
-    caption: '出生第一天',
-    date: '2024-03-16',
-    category: 'newborn',
-    description: '小小的你，来到这个世界，一切都那么新鲜'
-  },
-  {
-    id: 2,
-    emoji: '😴',
-    caption: '熟睡的小天使',
-    date: '2024-03-20',
-    category: 'newborn',
-    description: '睡着的样子太可爱了'
-  },
-  {
-    id: 3,
-    emoji: '🌕',
-    caption: '满月纪念',
-    date: '2024-04-16',
-    category: 'monthly',
-    description: '一个月啦，越来越可爱了'
-  },
-  {
-    id: 4,
-    emoji: '😊',
-    caption: '第一次微笑',
-    date: '2024-04-01',
-    category: 'daily',
-    description: '对妈妈露出甜甜的笑容'
-  },
-  {
-    id: 5,
-    emoji: '🎂',
-    caption: '百天宴',
-    date: '2024-06-24',
-    category: 'monthly',
-    description: '100天啦，大家都来祝福'
-  },
-  {
-    id: 6,
-    emoji: '🏖️',
-    caption: '第一次看海',
-    date: '2024-08-15',
-    category: 'travel',
-    description: '夏天的海边，你第一次看到大海'
-  },
-  {
-    id: 7,
-    emoji: '🍼',
-    caption: '认真喝奶',
-    date: '2024-05-10',
-    category: 'daily',
-    description: '每次喝奶都特别认真'
-  },
-  {
-    id: 8,
-    emoji: '🎁',
-    caption: '收到第一个玩具',
-    date: '2024-04-20',
-    category: 'daily',
-    description: '奶奶送的小熊，你很喜欢'
+// 文件上传相关
+const fileInput = ref(null)
+const selectedFile = ref(null)
+const previewUrl = ref(null)
+const isUploading = ref(false)
+
+const newPhoto = ref({
+  date: new Date().toISOString().split('T')[0],
+  caption: '',
+  category: 'daily',
+  description: '',
+  emoji: ''
+})
+
+// 从API加载数据
+onMounted(async () => {
+  try {
+    const [photosData, categoriesData] = await Promise.all([
+      api.getPhotos(),
+      api.getCategories()
+    ])
+    photos.value = photosData
+    if (categoriesData.length > 0) {
+      categories.value = [{ id: 'all', name: '全部', icon: '📁' }, ...categoriesData.filter(c => c.id !== 'all')]
+    }
+  } catch (error) {
+    console.error('Failed to load data:', error)
   }
-])
+})
 
 const filteredPhotos = computed(() => {
   if (activeCategory.value === 'all') {
@@ -153,6 +213,79 @@ const openLightbox = (photo) => {
 
 const closeLightbox = () => {
   lightboxPhoto.value = null
+}
+
+const handleFileChange = (event) => {
+  const file = event.target.files[0]
+  if (file) {
+    selectedFile.value = file
+    previewUrl.value = URL.createObjectURL(file)
+  }
+}
+
+const removeFile = () => {
+  selectedFile.value = null
+  previewUrl.value = null
+  if (fileInput.value) {
+    fileInput.value.value = ''
+  }
+}
+
+const addPhoto = async () => {
+  if (!newPhoto.value.caption) {
+    alert('请填写标题')
+    return
+  }
+
+  if (!selectedFile.value && !newPhoto.value.emoji) {
+    alert('请选择照片或输入表情符号')
+    return
+  }
+
+  isUploading.value = true
+
+  try {
+    let result
+
+    if (selectedFile.value) {
+      // 上传文件
+      const formData = new FormData()
+      formData.append('photo', selectedFile.value)
+      formData.append('caption', newPhoto.value.caption)
+      formData.append('date', newPhoto.value.date)
+      formData.append('category', newPhoto.value.category)
+      formData.append('description', newPhoto.value.description)
+      
+      result = await api.addPhoto(formData)
+    } else {
+      // 使用表情符号
+      result = await api.addPhoto(new URLSearchParams({
+        filename: newPhoto.value.emoji,
+        caption: newPhoto.value.caption,
+        date: newPhoto.value.date,
+        category: newPhoto.value.category,
+        description: newPhoto.value.description
+      }))
+    }
+
+    photos.value.unshift(result)
+    
+    // 重置表单
+    newPhoto.value = {
+      date: new Date().toISOString().split('T')[0],
+      caption: '',
+      category: 'daily',
+      description: '',
+      emoji: ''
+    }
+    removeFile()
+    showAddModal.value = false
+  } catch (error) {
+    console.error('Failed to add photo:', error)
+    alert('添加照片失败，请重试')
+  } finally {
+    isUploading.value = false
+  }
 }
 </script>
 
@@ -240,6 +373,13 @@ const closeLightbox = () => {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+}
+
+.photo-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .photo-emoji {
@@ -340,6 +480,13 @@ const closeLightbox = () => {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+}
+
+.lightbox-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .lightbox-emoji {
@@ -379,6 +526,210 @@ const closeLightbox = () => {
   margin-bottom: 1rem;
 }
 
+/* FAB Button */
+.fab-btn {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  padding: 1rem 1.5rem;
+  border-radius: 50px;
+  font-size: 1rem;
+  cursor: pointer;
+  box-shadow: 0 4px 20px rgba(102, 126, 234, 0.4);
+  transition: all 0.3s ease;
+  z-index: 10;
+}
+
+.fab-btn:hover {
+  transform: scale(1.05);
+}
+
+/* Modal */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 1rem;
+}
+
+.modal {
+  background: white;
+  border-radius: 20px;
+  width: 100%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.5rem;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.modal-header h3 {
+  font-family: 'Ma Shan Zheng', cursive;
+  font-size: 1.5rem;
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: #888;
+}
+
+.modal-body {
+  padding: 1.5rem;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.form-group {
+  margin-bottom: 1.25rem;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: #4a4a4a;
+  font-weight: 600;
+}
+
+.form-group input,
+.form-group textarea,
+.form-group select {
+  width: 100%;
+  padding: 0.75rem;
+  border: 2px solid #e0e0e0;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-family: inherit;
+  transition: border-color 0.3s;
+}
+
+.form-group input:focus,
+.form-group textarea:focus,
+.form-group select:focus {
+  outline: none;
+  border-color: #667eea;
+}
+
+.form-group input:disabled {
+  background: #f0f0f0;
+  cursor: not-allowed;
+}
+
+.hint {
+  color: #888;
+  font-size: 0.85rem;
+}
+
+/* File Upload */
+.file-upload {
+  border: 2px dashed #e0e0e0;
+  border-radius: 12px;
+  padding: 2rem;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.file-upload:hover {
+  border-color: #667eea;
+  background: rgba(102, 126, 234, 0.05);
+}
+
+.upload-placeholder {
+  color: #888;
+}
+
+.upload-icon {
+  font-size: 3rem;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.preview-container {
+  position: relative;
+  display: inline-block;
+}
+
+.preview-image {
+  max-height: 200px;
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+.remove-file {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  background: #ff4444;
+  color: white;
+  border: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.modal-footer {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid #f0f0f0;
+}
+
+.btn-secondary,
+.btn-primary {
+  padding: 0.75rem 1.5rem;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 1rem;
+  transition: all 0.3s;
+}
+
+.btn-secondary {
+  background: #f0f0f0;
+  border: none;
+  color: #666;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  color: white;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 @media (max-width: 768px) {
   .photo-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -404,6 +755,10 @@ const closeLightbox = () => {
   .filter-btn {
     padding: 0.5rem 1rem;
     font-size: 0.85rem;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
   }
 }
 </style>

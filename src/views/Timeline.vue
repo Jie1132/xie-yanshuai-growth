@@ -21,9 +21,6 @@
               <h3>{{ milestone.title }}</h3>
             </div>
             <p class="milestone-desc">{{ milestone.description }}</p>
-            <div v-if="milestone.image" class="milestone-image">
-              <img :src="milestone.image" :alt="milestone.title">
-            </div>
             <div class="milestone-meta">
               <span class="age-tag">{{ milestone.age }}</span>
             </div>
@@ -41,25 +38,38 @@
     <div v-if="showAddModal" class="modal-overlay" @click="showAddModal = false">
       <div class="modal" @click.stop>
         <h3>✨ 添加新里程碑</h3>
+        
         <div class="form-group">
           <label>标题</label>
           <input v-model="newMilestone.title" placeholder="例如：第一次走路">
         </div>
+        
         <div class="form-group">
           <label>日期</label>
           <input type="date" v-model="newMilestone.date">
         </div>
+        
         <div class="form-group">
           <label>描述</label>
           <textarea v-model="newMilestone.description" rows="3" placeholder="描述这个特别的时刻..."></textarea>
         </div>
+        
         <div class="form-group">
           <label>年龄</label>
           <input v-model="newMilestone.age" placeholder="例如：8个月">
         </div>
+
+        <div class="form-group">
+          <label>图标</label>
+          <input v-model="newMilestone.icon" placeholder="例如：🌟 👶 🎂">
+        </div>
+        
         <div class="modal-actions">
           <button class="btn-cancel" @click="showAddModal = false">取消</button>
-          <button class="btn-save" @click="addMilestone">保存</button>
+          <button class="btn-save" @click="addMilestone" :disabled="isSaving">
+            <span v-if="isSaving">保存中...</span>
+            <span v-else>保存</span>
+          </button>
         </div>
       </div>
     </div>
@@ -67,68 +77,30 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import { api } from '../services/api.js'
 
 const showAddModal = ref(false)
+const milestones = ref([])
+const isSaving = ref(false)
 
 const newMilestone = ref({
   title: '',
-  date: '',
+  date: new Date().toISOString().split('T')[0],
   description: '',
   age: '',
   icon: '🌟'
 })
 
-const milestones = ref([
-  {
-    id: 1,
-    title: '欢迎来到这个世界',
-    date: '2024-03-16',
-    description: '解彦帅出生啦！体重3.5kg，身长50cm，是个健康的小王子',
-    age: '出生',
-    icon: '👶'
-  },
-  {
-    id: 2,
-    title: '第一次微笑',
-    date: '2024-04-01',
-    description: '今天彦帅对妈妈露出了甜甜的笑容，太治愈了！',
-    age: '2周',
-    icon: '😊'
-  },
-  {
-    id: 3,
-    title: '满月纪念',
-    date: '2024-04-16',
-    description: '彦帅满月啦！拍了一套超级可爱的满月照',
-    age: '1个月',
-    icon: '🌕'
-  },
-  {
-    id: 4,
-    title: '第一次翻身',
-    date: '2024-05-20',
-    description: '小家伙自己翻身成功了，好厉害！',
-    age: '2个月',
-    icon: '🔄'
-  },
-  {
-    id: 5,
-    title: '百天庆祝',
-    date: '2024-06-24',
-    description: '彦帅100天啦！爸爸妈妈为你举办了温馨的百天宴',
-    age: '100天',
-    icon: '🎂'
-  },
-  {
-    id: 6,
-    title: '长出第一颗牙',
-    date: '2024-07-15',
-    description: '小牙齿冒出来啦，咬人有点疼哦',
-    age: '4个月',
-    icon: '🦷'
+// 从API加载数据
+onMounted(async () => {
+  try {
+    const data = await api.getMilestones()
+    milestones.value = data
+  } catch (error) {
+    console.error('Failed to load milestones:', error)
   }
-])
+})
 
 const formatDay = (dateStr) => {
   const date = new Date(dateStr)
@@ -140,19 +112,33 @@ const formatMonth = (dateStr) => {
   return (date.getMonth() + 1) + '月'
 }
 
-const addMilestone = () => {
+const addMilestone = async () => {
   if (!newMilestone.value.title || !newMilestone.value.date) {
     alert('请填写完整信息')
     return
   }
   
-  milestones.value.unshift({
-    id: Date.now(),
-    ...newMilestone.value
-  })
+  isSaving.value = true
   
-  newMilestone.value = { title: '', date: '', description: '', age: '', icon: '🌟' }
-  showAddModal.value = false
+  try {
+    const result = await api.addMilestone(newMilestone.value)
+    milestones.value.unshift(result)
+    
+    // 重置表单
+    newMilestone.value = { 
+      title: '', 
+      date: new Date().toISOString().split('T')[0], 
+      description: '', 
+      age: '', 
+      icon: '🌟' 
+    }
+    showAddModal.value = false
+  } catch (error) {
+    console.error('Failed to add milestone:', error)
+    alert('保存失败，请重试')
+  } finally {
+    isSaving.value = false
+  }
 }
 </script>
 
@@ -298,18 +284,6 @@ const addMilestone = () => {
   margin-bottom: 1rem;
 }
 
-.milestone-image {
-  border-radius: 12px;
-  overflow: hidden;
-  margin-bottom: 1rem;
-}
-
-.milestone-image img {
-  width: 100%;
-  height: 200px;
-  object-fit: cover;
-}
-
 .milestone-meta {
   display: flex;
   gap: 0.5rem;
@@ -356,6 +330,7 @@ const addMilestone = () => {
   align-items: center;
   justify-content: center;
   z-index: 100;
+  padding: 1rem;
 }
 
 .modal {
@@ -428,6 +403,11 @@ const addMilestone = () => {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border: none;
   color: white;
+}
+
+.btn-save:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 @media (max-width: 768px) {

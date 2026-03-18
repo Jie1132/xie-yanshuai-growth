@@ -116,7 +116,10 @@
 
         <div class="modal-footer">
           <button class="btn-secondary" @click="showAddModal = false">取消</button>
-          <button class="btn-primary" @click="addEntry">发布日记</button>
+          <button class="btn-primary" @click="addEntry" :disabled="isSaving">
+            <span v-if="isSaving">发布中...</span>
+            <span v-else>发布日记</span>
+          </button>
         </div>
       </div>
     </div>
@@ -124,10 +127,13 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
+import { api } from '../services/api.js'
 
 const showAddModal = ref(false)
 const tagsInput = ref('')
+const diaries = ref([])
+const isSaving = ref(false)
 
 const moods = ['😊 开心', '😴 困倦', '😢 哭闹', '😋 贪吃', '🤔 好奇', '😆 兴奋']
 
@@ -141,68 +147,15 @@ const newEntry = reactive({
   tags: []
 })
 
-const diaries = ref([
-  {
-    id: 1,
-    date: '2024-03-16',
-    title: '欢迎来到这个世界',
-    content: '今天是个特别的日子，我们的小宝贝解彦帅终于来到这个世界了！从产房出来的那一刻，看到小小的你，妈妈的眼泪止不住地流。你那么小，那么软，那么可爱。爸爸小心翼翼地抱着你，生怕弄疼了你。我们会用尽全力去爱你，保护你。欢迎你，我们的小王子！',
-    age: '出生',
-    mood: '😭 感动',
-    images: ['👶', '🏥'],
-    tags: ['出生', '重要时刻', '感动'],
-    likes: 128,
-    liked: false
-  },
-  {
-    id: 2,
-    date: '2024-04-16',
-    title: '满月啦！',
-    content: '彦帅满月了！这一个月过得真快。从刚出生的小不点，到现在已经会睁大眼睛看我们了。满月照拍了好几套，每一张都超级可爱。今天家里来了很多亲戚朋友，大家都争着抱你。你似乎知道今天是个特别的日子，一直笑个不停。',
-    age: '1个月',
-    mood: '😊 开心',
-    images: ['🌕', '📸', '🎁'],
-    tags: ['满月', '派对', '成长'],
-    likes: 96,
-    liked: false
-  },
-  {
-    id: 3,
-    date: '2024-05-20',
-    title: '第一次翻身成功',
-    content: '今天是个值得纪念的日子！彦帅自己翻身了！早上给他换完尿布，刚转身拿个东西，回来就发现他已经从仰面翻到趴着了。小家伙自己也在那得意地笑呢。这是他的第一个大动作里程碑，妈妈赶紧用手机记录了下来。',
-    age: '2个月',
-    mood: '😆 兴奋',
-    images: ['🔄', '📱'],
-    tags: ['第一次', '翻身', '里程碑'],
-    likes: 85,
-    liked: false
-  },
-  {
-    id: 4,
-    date: '2024-06-24',
-    title: '百天宴',
-    content: '彦帅100天啦！我们在酒店办了百天宴，邀请了亲朋好友一起庆祝。你穿着小西装的样子简直帅呆了！大家都说你长得好快，越来越像爸爸了。今天收到了好多礼物，还有红包。最重要的，是你健康快乐，这就是我们最大的心愿。',
-    age: '100天',
-    mood: '🎉 庆祝',
-    images: ['🎂', '🎈', '🎁', '👔'],
-    tags: ['百天', '宴会', '庆祝'],
-    likes: 156,
-    liked: false
-  },
-  {
-    id: 5,
-    date: '2024-08-10',
-    title: '第一次叫"妈妈"',
-    content: '太激动了！今天彦帅清晰地叫出了"妈妈"！虽然可能是无意识的，但那声"妈妈"让我瞬间泪目。爸爸在旁边吃醋了，说整天教你说"爸爸"，结果先叫的妈妈。哈哈，不枉妈妈日日夜夜地照顾你。期待你叫"爸爸"的那一天！',
-    age: '5个月',
-    mood: '😭 感动',
-    images: ['🗣️'],
-    tags: ['第一次', '说话', '感动'],
-    likes: 203,
-    liked: false
+// 从API加载数据
+onMounted(async () => {
+  try {
+    const data = await api.getDiaries()
+    diaries.value = data.map(d => ({ ...d, liked: false }))
+  } catch (error) {
+    console.error('Failed to load diaries:', error)
   }
-])
+})
 
 const formatDay = (dateStr) => {
   return new Date(dateStr).getDate()
@@ -213,39 +166,57 @@ const formatMonthYear = (dateStr) => {
   return `${date.getMonth() + 1}月 ${date.getFullYear()}`
 }
 
-const likeEntry = (entry) => {
-  if (entry.liked) {
-    entry.likes--
-  } else {
-    entry.likes++
+const likeEntry = async (entry) => {
+  try {
+    if (entry.liked) {
+      entry.likes--
+    } else {
+      await api.likeDiary(entry.id)
+      entry.likes++
+    }
+    entry.liked = !entry.liked
+  } catch (error) {
+    console.error('Failed to like diary:', error)
   }
-  entry.liked = !entry.liked
 }
 
-const addEntry = () => {
+const addEntry = async () => {
   if (!newEntry.title || !newEntry.content) {
     alert('请填写标题和内容')
     return
   }
 
-  const tags = tagsInput.value.split(/[,，]/).map(t => t.trim()).filter(t => t)
+  isSaving.value = true
 
-  diaries.value.unshift({
-    id: Date.now(),
-    ...newEntry,
-    tags,
-    images: [],
-    likes: 0,
-    liked: false
-  })
+  try {
+    const tags = tagsInput.value.split(/[,，]/).map(t => t.trim()).filter(t => t)
 
-  // 重置表单
-  newEntry.title = ''
-  newEntry.content = ''
-  newEntry.age = ''
-  newEntry.mood = '😊 开心'
-  tagsInput.value = ''
-  showAddModal.value = false
+    const data = {
+      ...newEntry,
+      tags,
+      images: []
+    }
+
+    const result = await api.addDiary(data)
+    
+    diaries.value.unshift({
+      ...result,
+      liked: false
+    })
+
+    // 重置表单
+    newEntry.title = ''
+    newEntry.content = ''
+    newEntry.age = ''
+    newEntry.mood = '😊 开心'
+    tagsInput.value = ''
+    showAddModal.value = false
+  } catch (error) {
+    console.error('Failed to add diary:', error)
+    alert('发布失败，请重试')
+  } finally {
+    isSaving.value = false
+  }
 }
 </script>
 
@@ -573,6 +544,11 @@ const addEntry = () => {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border: none;
   color: white;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 @media (max-width: 768px) {
