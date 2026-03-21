@@ -2,19 +2,40 @@ const API_URL = import.meta.env.VITE_API_URL || '';
 
 class ApiService {
   async request(url, options = {}) {
-    const response = await fetch(`${API_URL}${url}`, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
-    });
+    const endpoint = url.replace('/api/', '');
+    const staticFile = endpoint.split('/')[0]; // milestones, diaries, etc.
     
-    if (!response.ok) {
+    try {
+      // 尝试 API
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      
+      const response = await fetch(`${API_URL}${url}`, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          ...options.headers,
+        },
+        signal: controller.signal,
+        mode: 'cors'
+      });
+      
+      clearTimeout(timeout);
+      
+      if (response.ok) {
+        return response.json();
+      }
       throw new Error(`API Error: ${response.status}`);
+    } catch (apiError) {
+      console.warn('API failed, using static JSON:', apiError.message);
+      
+      // API 失败，使用静态 JSON
+      const staticResponse = await fetch(`/data/${staticFile}.json`);
+      if (staticResponse.ok) {
+        return staticResponse.json();
+      }
+      throw new Error('Both API and static data failed');
     }
-    
-    return response.json();
   }
 
   // Milestones
@@ -90,7 +111,11 @@ class ApiService {
 
   // Health check
   async healthCheck() {
-    return this.request('/api/health');
+    try {
+      return await this.request('/api/health');
+    } catch (e) {
+      return { status: 'offline' };
+    }
   }
 }
 
