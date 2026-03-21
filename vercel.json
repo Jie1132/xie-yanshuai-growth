@@ -1,9 +1,8 @@
 {
   "version": 2,
-  "framework": null,
-  "buildCommand": "npm run build:web",
+  "installCommand": "npm install --omit=optional",
+  "buildCommand": "npm run vercel-build",
   "outputDirectory": "dist",
-  "installCommand": "npm install --production=false",
   "rewrites": [
     {
       "source": "/(.*)",
