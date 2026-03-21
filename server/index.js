@@ -13,8 +13,36 @@ const __dirname = dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-// Middleware
-app.use(cors());
+// Middleware - CORS 允许 Vercel 和本地开发访问
+const allowedOrigins = [
+  'http://localhost:5174',
+  'http://localhost:3000',
+  'https://xie-yanshuai-growth.vercel.app',
+  'https://xie-yanshuai-growth-*.vercel.app',
+  'https://jie1132.github.io'
+];
+
+app.use(cors({
+  origin: (origin, callback) => {
+    // 允许无 origin 的请求 (如 Postman) 或匹配的 origin
+    if (!origin || allowedOrigins.some(allowed => {
+      if (allowed.includes('*')) {
+        const pattern = new RegExp(allowed.replace('*', '.*'));
+        return pattern.test(origin);
+      }
+      return allowed === origin;
+    })) {
+      callback(null, true);
+    } else {
+      console.log('Blocked origin:', origin);
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
+
 app.use(express.json());
 
 // Ensure data directory exists
