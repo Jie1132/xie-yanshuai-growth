@@ -1,0 +1,27 @@
+[
+  {
+    "id": "all",
+    "name": "全部",
+    "icon": "📁"
+  },
+  {
+    "id": "newborn",
+    "name": "新生儿",
+    "icon": "👶"
+  },
+  {
+    "id": "monthly",
+    "name": "满月/百天",
+    "icon": "🎂"
+  },
+  {
+    "id": "daily",
+    "name": "日常",
+    "icon": "🏠"
+  },
+  {
+    "id": "travel",
+    "name": "出游",
+    "icon": "🚗"
+  }
+]
