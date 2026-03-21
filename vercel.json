@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "installCommand": "npm install --omit=optional",
-  "buildCommand": "npm run vercel-build",
+  "installCommand": "npm ci --include=optional || npm install --include=optional",
+  "buildCommand": "vite build",
   "outputDirectory": "dist",
   "rewrites": [
     {

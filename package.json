@@ -10,7 +10,7 @@
     "build:web": "vite build",
     "preview": "vite preview",
     "start": "node server/index.js",
-    "vercel-build": "vite build"
+    "vercel-build": "npm install --force && vite build"
   },
   "dependencies": {
     "vue": "^3.4.0",
